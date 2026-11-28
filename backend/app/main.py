@@ -23,6 +23,7 @@ from backend.app.services.excel_service import (
     export_excel_per_prodi,
     export_laporan_validasi_excel,
     export_per_kelas_zip,
+    export_per_prodi_zip,
 )
 from backend.app.services.session_store import (
     create_jilid_session,
@@ -639,6 +640,17 @@ def export_per_kelas(session_id: str) -> Response:
         export_per_kelas_zip,
         get_session_results(session_id),
         "rekap_per_kelas_tqq_akbar.zip",
+        "application/zip",
+    )
+
+
+@app.get("/api/export/{session_id}/per-prodi")
+def export_per_prodi(session_id: str) -> Response:
+    """Download ZIP rekap terpisah per Prodi dari session rekap."""
+    return export_download(
+        export_per_prodi_zip,
+        get_session_results(session_id),
+        "rekap_per_prodi_tqq_akbar.zip",
         "application/zip",
     )
 

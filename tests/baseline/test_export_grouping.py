@@ -4,12 +4,13 @@ from io import BytesIO
 from pathlib import Path
 import sys
 import unittest
+import zipfile
 
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from backend.app.services.excel_service import export_excel, export_excel_per_prodi
+from backend.app.services.excel_service import export_excel, export_excel_per_prodi, export_per_prodi_zip
 from backend.app.services.processing import process_rekap
 
 
@@ -34,6 +35,25 @@ class ExportGroupingTest(unittest.TestCase):
             self.assertEqual(book.sheet_names, ["1A", "2B"])
             kelas = pd.read_excel(book, sheet_name="1A", dtype=str)
             self.assertEqual(kelas["NIM"].tolist(), ["240001", "240003"])
+
+    def test_zip_per_prodi_contains_one_sorted_excel_per_prodi(self) -> None:
+        with zipfile.ZipFile(BytesIO(export_per_prodi_zip(self.results))) as archive:
+            self.assertEqual(archive.namelist(), ["Rekap_Prodi_Biologi.xlsx", "Rekap_Prodi_Fisika.xlsx"])
+            with pd.ExcelFile(BytesIO(archive.read("Rekap_Prodi_Biologi.xlsx"))) as book:
+                biologi = pd.read_excel(book, dtype=str)
+                self.assertEqual(book.sheet_names, ["Biologi"])
+                self.assertEqual(biologi["NIM"].tolist(), ["240002", "240003"])
+                self.assertEqual(biologi["Kode Kelas PAI"].tolist(), ["2B", "1A"])
+
+    def test_zip_per_prodi_merges_prodi_variants(self) -> None:
+        results = {"rekap": pd.DataFrame([
+            {"nim": "2", "prodi": "S1 Ilmu Komunikasi1"},
+            {"nim": "1", "prodi": "S1 ILMU KOMUNIKASI"},
+        ])}
+        with zipfile.ZipFile(BytesIO(export_per_prodi_zip(results))) as archive:
+            self.assertEqual(archive.namelist(), ["Rekap_Prodi_S1_Ilmu_Komunikasi.xlsx"])
+            with pd.ExcelFile(BytesIO(archive.read(archive.namelist()[0]))) as book:
+                self.assertEqual(pd.read_excel(book, dtype=str)["NIM"].tolist(), ["1", "2"])
 
     def test_per_prodi_merges_typo_but_keeps_degree_separate(self) -> None:
         results = {"rekap": pd.DataFrame([

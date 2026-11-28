@@ -114,6 +114,14 @@ def main() -> int:
             "FastAPI export per kelas",
             [] if per_kelas.status_code == 200 and per_kelas.headers.get("content-type") == "application/zip" and per_kelas.content else [per_kelas.text],
         )
+        per_prodi_zip = client.get(f"/api/export/{payload['session_id']}/per-prodi")
+        passed &= report(
+            "FastAPI export ZIP per Prodi",
+            [] if per_prodi_zip.status_code == 200
+            and per_prodi_zip.headers.get("content-type") == "application/zip"
+            and per_prodi_zip.headers.get("content-disposition") == 'attachment; filename="rekap_per_prodi_tqq_akbar.zip"'
+            and per_prodi_zip.content else [per_prodi_zip.text],
+        )
         template = client.get("/api/export/template")
         passed &= report(
             "FastAPI export template",

@@ -77,7 +77,7 @@ const guideTabs: Record<
         step: "5",
         title: "Unduh Hasil Rekap",
         description:
-          "Unduh Excel final sesuai pilihan pada langkah proses. Setiap sheet diurutkan berdasarkan NIM. Laporan validasi dan arsip ZIP per kelas juga tersedia.",
+          "Unduh Excel final sesuai pilihan pada langkah proses. Setiap sheet diurutkan berdasarkan NIM. Laporan validasi dan arsip ZIP berdasarkan kelas atau Prodi juga tersedia.",
         icon: Download,
         color: "bg-sky-50 text-sky-600 border-sky-100",
       },

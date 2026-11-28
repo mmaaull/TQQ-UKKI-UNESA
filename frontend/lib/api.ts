@@ -139,7 +139,7 @@ export async function downloadExport(kind: ExportKind, sessionId?: string): Prom
     throw new ApiError(message, response.status);
   }
 
-  return triggerBrowserDownload(response, `rekap-${kind}.xlsx`);
+  return triggerBrowserDownload(response, `rekap-${kind}.${kind === "per-kelas" || kind === "per-prodi" ? "zip" : "xlsx"}`);
 }
 
 export async function processRekapJilid(masterFile: File, penilaianFile: File): Promise<RekapJilidProcessResponse> {

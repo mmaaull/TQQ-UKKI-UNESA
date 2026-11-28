@@ -171,3 +171,33 @@ def export_per_kelas_zip(results: Dict[str, pd.DataFrame]) -> bytes:
             filename = f"Rekap_Kelas_{safe_filename_part(kelas_label)}.xlsx"
             zip_file.writestr(filename, excel_buffer.getvalue())
     return zip_buffer.getvalue()
+
+
+def export_per_prodi_zip(results: Dict[str, pd.DataFrame]) -> bytes:
+    """Export satu file Excel per Prodi dalam arsip ZIP."""
+    zip_buffer = BytesIO()
+    rekap = results["rekap"].copy()
+    if not rekap.empty:
+        prodi_map = canonical_prodi_map(rekap["prodi"])
+        rekap["prodi"] = rekap["prodi"].apply(
+            lambda value: prodi_map.get(str(value).strip(), value)
+        )
+    with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
+        used_filenames = set()
+        for prodi, group in rekap.groupby("prodi", dropna=False, sort=True):
+            prodi_label = "Tanpa Prodi" if is_blank(prodi) else str(prodi).strip()
+            excel_buffer = BytesIO()
+            with pd.ExcelWriter(excel_buffer, engine="openpyxl") as writer:
+                sorted_group = group.sort_values(by="nim", kind="stable")
+                reorder_and_rename(sorted_group).to_excel(
+                    writer, sheet_name=safe_sheet_name(prodi_label), index=False
+                )
+            base_filename = f"Rekap_Prodi_{safe_filename_part(prodi_label)}"
+            filename = f"{base_filename}.xlsx"
+            counter = 2
+            while filename in used_filenames:
+                filename = f"{base_filename}_{counter}.xlsx"
+                counter += 1
+            used_filenames.add(filename)
+            zip_file.writestr(filename, excel_buffer.getvalue())
+    return zip_buffer.getvalue()
