@@ -18,8 +18,11 @@ tetap berjalan dan `/api/health` pada domain ngrok mengembalikan `{"status":"ok"
 
 ## Production
 
-Jika API dipasang pada domain publik terpisah, isi `NEXT_PUBLIC_API_URL` dengan
-URL API publik sebelum build, misalnya `https://api.example.com`.
+Untuk deploy Vercel, pilih Root Directory `frontend` dan isi
+`NEXT_PUBLIC_API_URL` serta `BACKEND_API_URL` dengan URL project API Vercel,
+misalnya `https://api.example.com` (tanpa `/api` di akhir). Panduan lengkap
+terdapat di README root repo. `NEXT_PUBLIC_API_URL` membuat browser menghubungi
+API langsung, sementara `BACKEND_API_URL` dipakai jalur rewrite `/api/*`.
 
 ```powershell
 npm ci

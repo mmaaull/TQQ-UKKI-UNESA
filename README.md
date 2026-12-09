@@ -46,9 +46,46 @@ Jalankan production server, misalnya:
 uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
 ```
 
-> Hasil rekap saat ini menggunakan session sementara di memori.
-> Untuk deployment saat ini gunakan satu worker/backend instance atau sticky
-> routing. Penyimpanan persisten dapat ditambahkan pada tahap terpisah.
+Pada localhost sesi disimpan di memori. Di Vercel, set `SESSION_STORE=blob` dan
+hubungkan **private Vercel Blob store** ke project API. Sesi dapat digunakan
+selama 24 jam; Vercel Cron menghapus Blob kedaluwarsa setiap hari.
+
+## Deploy seluruh aplikasi di Vercel (branch `deploy`)
+
+Gunakan **satu repo GitHub, dua project Vercel**. Vercel tidak membaca perubahan
+lokal; branch `deploy` harus sudah di-push ke GitHub. Pada **kedua** project,
+pilih **Settings → Environments → Production → Branch Tracking** lalu set
+production branch ke `deploy`. Jika masih `main`, push ke `deploy` hanya membuat
+Preview deployment.
+
+1. **Project API:** impor repo dan biarkan Root Directory pada root repo, Framework
+   Preset **FastAPI**. Entry point `backend.app.main:app` dan Python 3.12 sudah
+   ditentukan di `pyproject.toml` dan `.python-version`. `vercel.json` mengatur
+   cron pembersihan. Buat store lewat **Storage → Blob**, pilih **Private**, lalu
+   hubungkan ke project API untuk environment Production (tambahkan Preview bila
+   ingin menguji branch preview). Jangan gunakan store Public untuk data peserta.
+2. Di **Environment Variables project API**, isi:
+   `SESSION_STORE=blob`, `CRON_SECRET=<nilai acak panjang>`, dan
+   `CORS_ORIGINS=https://nama-frontend.vercel.app`. URL CORS harus tepat tanpa
+   `/` di akhir. Koneksi Blob menyediakan kredensial otomatis melalui OIDC atau
+   token dari Vercel; jangan taruh kredensial di Git.
+3. **Project frontend:** impor repo yang sama dengan Root Directory `frontend`
+   dan Framework Preset **Next.js**. Di Environment Variables isi
+   `NEXT_PUBLIC_API_URL=https://nama-api.vercel.app` dan
+   `BACKEND_API_URL=https://nama-api.vercel.app` (tanpa `/api` di akhir).
+   Perubahan `NEXT_PUBLIC_API_URL` memerlukan redeploy frontend.
+4. Setelah URL kedua project diketahui, sesuaikan `CORS_ORIGINS` pada project API
+   dan redeploy API. Periksa `https://nama-api.vercel.app/api/health` lalu uji
+   unggah dan unduh melalui frontend. Jika memakai domain preview, tambahkan
+   origin preview yang tepat ke `CORS_ORIGINS`.
+
+Karena file diunggah ke Function API dan responsnya kembali lewat Function,
+**total tiap request dan respons dibatasi 4,5 MB pada konfigurasi standar
+Vercel**. Untuk file Excel lebih besar, alur upload dan download harus dipindah
+ke transfer Blob langsung dan dites dengan data riil. Proses Excel juga harus
+selesai dalam batas durasi dan memori Function pada paket Vercel yang dipakai.
+Sesi di Blob bisa diakses dari Function yang berbeda, tetapi tautan sesi hanya
+berlaku 24 jam.
 
 ## Frontend Next.js
 
@@ -83,6 +120,7 @@ npm run start
 ```powershell
 python tests/baseline/verify_baseline.py
 python tests/baseline/verify_fastapi_integration.py
+python tests/baseline/verify_vercel_sessions.py
 cd frontend
 npm run build
 ```

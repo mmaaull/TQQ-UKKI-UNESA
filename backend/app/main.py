@@ -2,11 +2,13 @@
 
 import asyncio
 from io import BytesIO
+import os
 from pathlib import Path
+import secrets
 from typing import Callable
 
 import pandas as pd
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 
@@ -26,6 +28,7 @@ from backend.app.services.excel_service import (
     export_per_prodi_zip,
 )
 from backend.app.services.session_store import (
+    cleanup_expired_sessions,
     create_jilid_session,
     create_kehadiran_session,
     create_rapikan_session,
@@ -86,6 +89,16 @@ app.add_middleware(
 def health_check() -> dict[str, str]:
     """Memastikan service FastAPI tersedia."""
     return {"status": "ok"}
+
+
+@app.get("/api/cron/cleanup")
+async def cleanup_sessions(request: Request) -> dict[str, int]:
+    """Hapus sesi kedaluwarsa; Vercel Cron mengirim CRON_SECRET sebagai Bearer token."""
+    secret = os.getenv("CRON_SECRET")
+    authorization = request.headers.get("authorization", "")
+    if not secret or not secrets.compare_digest(authorization, f"Bearer {secret}"):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    return {"deleted": await asyncio.to_thread(cleanup_expired_sessions)}
 
 
 def dataframe_records(df: pd.DataFrame) -> list[dict]:
@@ -218,7 +231,7 @@ async def process_rekap_upload(
         raise HTTPException(status_code=500, detail="Proses rekap gagal.") from exc
 
     summary = build_summary(results)
-    session_id = create_rekap_session(summary, results)
+    session_id = await asyncio.to_thread(create_rekap_session, summary, results)
     return rekap_response(session_id, summary, results)
 
 
@@ -242,7 +255,7 @@ async def process_rapikan_upload(rekap_file: UploadFile = File(...)) -> dict:
         raise HTTPException(status_code=500, detail="Proses rapikan gagal.") from exc
 
     preview = drop_rekap_internal_columns(combined_rekap).head(100)
-    session_id = create_rapikan_session(preview, sheet_preview, excel_bytes)
+    session_id = await asyncio.to_thread(create_rapikan_session, preview, sheet_preview, excel_bytes)
     return {
         "session_id": session_id,
         "summary": {
@@ -340,7 +353,7 @@ async def process_rekap_jilid_upload(
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Proses rekap jilid gagal: {exc}") from exc
 
-    session_id = create_jilid_session(excel_bytes)
+    session_id = await asyncio.to_thread(create_jilid_session, excel_bytes)
     return {
         "session_id": session_id,
         "summary": recap["summary"],
@@ -412,7 +425,7 @@ async def process_kehadiran_upload(
             detail=f"kelas_file tidak dapat dibaca sebagai file Excel: {exc}",
         ) from exc
 
-    session_id = create_kehadiran_session(excel_bytes)
+    session_id = await asyncio.to_thread(create_kehadiran_session, excel_bytes)
     return {
         "session_id": session_id,
         "summary": build_kehadiran_summary(ringkasan),
@@ -460,7 +473,7 @@ def _validate_jumlah_tentor(jumlah_tentor_laki_laki: int, jumlah_tentor_perempua
         raise HTTPException(status_code=422, detail="Jumlah tentor tidak boleh negatif.")
 
 
-def _process_tentor_from_bytes(
+async def _process_tentor_from_bytes(
     excel_bytes: bytes,
     filename: str,
     jumlah_tentor_laki_laki: int,
@@ -488,7 +501,7 @@ def _process_tentor_from_bytes(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     result_excel_bytes = export_tentor_excel(distribution["tentor_sheets"], distribution["ringkasan"])
-    session_id = create_tentor_session(result_excel_bytes)
+    session_id = await asyncio.to_thread(create_tentor_session, result_excel_bytes)
     return {
         "session_id": session_id,
         "summary": distribution["summary"],
@@ -515,7 +528,7 @@ async def process_tentor_upload(
     if not contents:
         raise HTTPException(status_code=400, detail="rekap_jilid_file kosong.")
 
-    return _process_tentor_from_bytes(
+    return await _process_tentor_from_bytes(
         contents, filename, jumlah_tentor_laki_laki, jumlah_tentor_perempuan
     )
 
@@ -530,11 +543,11 @@ async def process_tentor_from_jilid_session(
     tanpa perlu download lalu upload ulang filenya."""
     _validate_jumlah_tentor(jumlah_tentor_laki_laki, jumlah_tentor_perempuan)
 
-    jilid_session = get_jilid_session(session_id)
+    jilid_session = await asyncio.to_thread(get_jilid_session, session_id)
     if jilid_session is None:
         raise HTTPException(status_code=404, detail="Session rekap jilid tidak ditemukan.")
 
-    return _process_tentor_from_bytes(
+    return await _process_tentor_from_bytes(
         jilid_session.excel_bytes,
         "rekap_pembagian_kelas_jilid.xlsx",
         jumlah_tentor_laki_laki,
