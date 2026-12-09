@@ -74,6 +74,10 @@ Preview deployment.
    `NEXT_PUBLIC_API_URL=https://nama-api.vercel.app` dan
    `BACKEND_API_URL=https://nama-api.vercel.app` (tanpa `/api` di akhir).
    Perubahan `NEXT_PUBLIC_API_URL` memerlukan redeploy frontend.
+   `frontend/vercel.json` menetapkan preset Next.js untuk project ini. Jika log
+   build masih menyebut `FASTAPI_ENTRYPOINT_NOT_FOUND`, periksa Root Directory
+   dan branch deployment; build tersebut belum menggunakan folder `frontend`
+   dari branch `deploy`.
 4. Setelah URL kedua project diketahui, sesuaikan `CORS_ORIGINS` pada project API
    dan redeploy API. Periksa `https://nama-api.vercel.app/api/health` lalu uji
    unggah dan unduh melalui frontend. Jika memakai domain preview, tambahkan
