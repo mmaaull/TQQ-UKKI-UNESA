@@ -8,6 +8,7 @@ from backend.app.core.config import (
     FINAL_COLUMN_LABELS,
     PROBLEM_TYPE_ORDER,
 )
+
 from backend.app.services.validation import build_problem_table
 from backend.app.utils.prodi import canonical_prodi_map
 from backend.app.utils.helpers import (
