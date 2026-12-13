@@ -8,6 +8,7 @@ import pandas as pd
 from backend.app.core.config import (
     REKAP_COLUMN_ALIASES,
     REKAP_INTERNAL_COLUMNS,
+    REKAP_EXPORT_EXCLUDED_COLUMNS,
     REKAP_REQUIRED_COLUMN_LABELS,
 )
 from backend.app.utils.helpers import (
@@ -86,6 +87,13 @@ def drop_rekap_internal_columns(df: pd.DataFrame) -> pd.DataFrame:
     return df.drop(columns=list(REKAP_INTERNAL_COLUMNS.values()), errors="ignore")
 
 
+def rekap_export_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """Hilangkan kolom status dari hasil Excel mode rapikan."""
+    return drop_rekap_internal_columns(df).drop(
+        columns=list(REKAP_EXPORT_EXCLUDED_COLUMNS), errors="ignore"
+    )
+
+
 def sort_rekap_group_by_nim(group: pd.DataFrame) -> pd.DataFrame:
     sorted_group = group.copy()
     nim_col = REKAP_INTERNAL_COLUMNS["nim"]
@@ -127,10 +135,10 @@ def export_rekap_by_kelas_prodi(df: pd.DataFrame) -> bytes:
     groups = split_rekap_by_kelas_prodi(df)
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
         if not groups:
-            drop_rekap_internal_columns(df).to_excel(writer, sheet_name="Data Kosong", index=False)
+            rekap_export_columns(df).to_excel(writer, sheet_name="Data Kosong", index=False)
         else:
             existing_names: set[str] = set()
             for kelas_label, prodi_label, group in groups:
                 sheet_name = clean_sheet_name(f"{kelas_label} - {prodi_label}", existing_names)
-                drop_rekap_internal_columns(group).to_excel(writer, sheet_name=sheet_name, index=False)
+                rekap_export_columns(group).to_excel(writer, sheet_name=sheet_name, index=False)
     return output.getvalue()

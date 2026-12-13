@@ -95,6 +95,8 @@ FINAL_COLUMN_LABELS = {
     "catatan_validasi": "Catatan Validasi",
 }
 
+REKAP_EXPORT_EXCLUDED_COLUMNS = ("Status Nilai", "Status Validasi", "Catatan Validasi")
+
 EXPORT_PER_KELAS_COLUMNS = [
     "nama", "jenis_kelamin", "nim", "prodi", "kode_kelas_pai",
     "presensi", "bacaan", "hafalan", "evaluasi", "total_nilai", "abjad",

@@ -13,6 +13,7 @@ from backend.app.core.config import (
     FINAL_COLUMNS,
     NILAI_REQUIRED_COLUMNS,
     PESERTA_REQUIRED_COLUMNS,
+    REKAP_EXPORT_EXCLUDED_COLUMNS,
     SCORE_RANGE_CONFIG,
 )
 from backend.app.utils.helpers import is_blank, safe_filename_part, safe_sheet_name
@@ -33,6 +34,11 @@ def reorder_and_rename(df: pd.DataFrame) -> pd.DataFrame:
     available_cols = [col for col in FINAL_COLUMNS if col in df.columns]
     result = df[available_cols].copy()
     return result.rename(columns=FINAL_COLUMN_LABELS)
+
+
+def reorder_rekap_export(df: pd.DataFrame) -> pd.DataFrame:
+    """Kolom rekap yang disertakan dalam spreadsheet untuk diunduh."""
+    return reorder_and_rename(df).drop(columns=list(REKAP_EXPORT_EXCLUDED_COLUMNS), errors="ignore")
 
 
 def reorder_export_per_kelas(df: pd.DataFrame) -> pd.DataFrame:
@@ -167,7 +173,7 @@ def export_per_kelas_zip(results: Dict[str, pd.DataFrame]) -> bytes:
             kelas_label = "Tanpa Kelas" if is_blank(kelas) else str(kelas)
             excel_buffer = BytesIO()
             with pd.ExcelWriter(excel_buffer, engine="openpyxl") as writer:
-                reorder_and_rename(group).to_excel(writer, sheet_name=safe_sheet_name(kelas_label), index=False)
+                reorder_rekap_export(group).to_excel(writer, sheet_name=safe_sheet_name(kelas_label), index=False)
             filename = f"Rekap_Kelas_{safe_filename_part(kelas_label)}.xlsx"
             zip_file.writestr(filename, excel_buffer.getvalue())
     return zip_buffer.getvalue()
@@ -189,7 +195,7 @@ def export_per_prodi_zip(results: Dict[str, pd.DataFrame]) -> bytes:
             excel_buffer = BytesIO()
             with pd.ExcelWriter(excel_buffer, engine="openpyxl") as writer:
                 sorted_group = group.sort_values(by="nim", kind="stable")
-                reorder_and_rename(sorted_group).to_excel(
+                reorder_rekap_export(sorted_group).to_excel(
                     writer, sheet_name=safe_sheet_name(prodi_label), index=False
                 )
             base_filename = f"Rekap_Prodi_{safe_filename_part(prodi_label)}"

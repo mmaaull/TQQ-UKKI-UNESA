@@ -10,8 +10,9 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from backend.app.services.excel_service import export_excel, export_excel_per_prodi, export_per_prodi_zip
+from backend.app.services.excel_service import export_excel, export_excel_per_prodi, export_per_kelas_zip, export_per_prodi_zip
 from backend.app.services.processing import process_rekap
+from backend.app.services.rapikan_service import export_rekap_by_kelas_prodi, normalize_rekap_columns
 
 
 class ExportGroupingTest(unittest.TestCase):
@@ -44,6 +45,33 @@ class ExportGroupingTest(unittest.TestCase):
                 self.assertEqual(book.sheet_names, ["Biologi"])
                 self.assertEqual(biologi["NIM"].tolist(), ["240002", "240003"])
                 self.assertEqual(biologi["Kode Kelas PAI"].tolist(), ["2B", "1A"])
+
+    def test_rekap_spreadsheets_exclude_status_columns(self) -> None:
+        results = {"rekap": pd.DataFrame([{
+            "nim": "240001", "nama": "A", "kode_kelas_pai": "1A", "prodi": "Fisika",
+            "status_nilai": "Sudah Ada Nilai", "status_validasi": "Valid",
+            "catatan_validasi": "-",
+        }])}
+        excluded = {"Status Nilai", "Status Validasi", "Catatan Validasi"}
+        for export in (export_per_kelas_zip, export_per_prodi_zip):
+            with self.subTest(export=export.__name__):
+                with zipfile.ZipFile(BytesIO(export(results))) as archive:
+                    with pd.ExcelFile(BytesIO(archive.read(archive.namelist()[0]))) as book:
+                        sheet = pd.read_excel(book, dtype=str)
+                        self.assertTrue(excluded.isdisjoint(sheet.columns))
+                        self.assertEqual(sheet["NIM"].tolist(), ["240001"])
+
+        source = pd.DataFrame([{
+            "Nama": "A", "NIM": "240001", "Kode Kelas PAI": "1A", "Prodi": "Fisika",
+            "Status Nilai": "Sudah Ada Nilai", "Status Validasi": "Valid",
+            "Catatan Validasi": "-",
+        }])
+        normalized, missing = normalize_rekap_columns(source)
+        self.assertFalse(missing)
+        with pd.ExcelFile(BytesIO(export_rekap_by_kelas_prodi(normalized))) as book:
+            sheet = pd.read_excel(book, dtype=str)
+            self.assertTrue(excluded.isdisjoint(sheet.columns))
+            self.assertEqual(sheet["NIM"].tolist(), ["240001"])
 
     def test_zip_per_prodi_merges_prodi_variants(self) -> None:
         results = {"rekap": pd.DataFrame([
