@@ -37,6 +37,29 @@ class ExportGroupingTest(unittest.TestCase):
             kelas = pd.read_excel(book, sheet_name="1A", dtype=str)
             self.assertEqual(kelas["NIM"].tolist(), ["240001", "240003"])
 
+    def test_zip_per_kelas_uses_programs_from_each_workbook(self) -> None:
+        results = {"rekap": pd.DataFrame([
+            {"kode_kelas_pai": "AI001", "prodi": "S1 Teknik Mesin"},
+            {"kode_kelas_pai": "AI002", "prodi": "Fisika"},
+            {"kode_kelas_pai": "AI002", "prodi": "Biologi"},
+            {"kode_kelas_pai": "AI002", "prodi": "Fisika"},
+            {"kode_kelas_pai": "AI003", "prodi": None},
+        ])}
+        with zipfile.ZipFile(BytesIO(export_per_kelas_zip(results))) as archive:
+            self.assertEqual(archive.namelist(), [
+                "AI001 - S1 Teknik Mesin.xlsx", "AI002 - Biologi, Fisika.xlsx", "AI003 - Tanpa Prodi.xlsx",
+            ])
+            mixed = pd.read_excel(BytesIO(archive.read("AI002 - Biologi, Fisika.xlsx")))
+            self.assertEqual(mixed["Prodi"].tolist(), ["Fisika", "Biologi", "Fisika"])
+
+    def test_zip_per_kelas_handles_filename_collisions(self) -> None:
+        results = {"rekap": pd.DataFrame([
+            {"kode_kelas_pai": "A/B", "prodi": "D4 A/B"},
+            {"kode_kelas_pai": "A_B", "prodi": "D4 A/B"},
+        ])}
+        with zipfile.ZipFile(BytesIO(export_per_kelas_zip(results))) as archive:
+            self.assertEqual(archive.namelist(), ["A_B - D4 A_B.xlsx", "A_B - D4 A_B (2).xlsx"])
+
     def test_zip_per_prodi_contains_one_sorted_excel_per_prodi(self) -> None:
         with zipfile.ZipFile(BytesIO(export_per_prodi_zip(self.results))) as archive:
             self.assertEqual(archive.namelist(), ["Rekap_Prodi_Biologi.xlsx", "Rekap_Prodi_Fisika.xlsx"])

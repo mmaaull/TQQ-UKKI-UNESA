@@ -1,5 +1,6 @@
 """Export Excel TQQ tanpa ketergantungan Streamlit."""
 
+import re
 import zipfile
 from io import BytesIO
 from typing import Dict, Literal
@@ -165,16 +166,35 @@ def export_laporan_validasi_excel(results: Dict[str, pd.DataFrame]) -> bytes:
     return output.getvalue()
 
 
+def _kelas_zip_filename(kelas_label: str, group: pd.DataFrame, used_names: set[str]) -> str:
+    prodi_names = sorted(
+        {str(value).strip() for value in group.get("prodi", ()) if not is_blank(value)},
+        key=str.casefold,
+    )
+    prodi_label = ", ".join(prodi_names) or "Tanpa Prodi"
+    stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", f"{kelas_label.strip()} - {prodi_label}")
+    # Sisakan ruang untuk ekstensi dan nomor urut saat nama hasil pembersihan sama.
+    stem = stem.encode("utf-8")[:240].decode("utf-8", errors="ignore").rstrip(" .")
+    filename = f"{stem}.xlsx"
+    counter = 2
+    while filename.casefold() in used_names:
+        filename = f"{stem} ({counter}).xlsx"
+        counter += 1
+    used_names.add(filename.casefold())
+    return filename
+
+
 def export_per_kelas_zip(results: Dict[str, pd.DataFrame]) -> bytes:
     zip_buffer = BytesIO()
     rekap = results["rekap"].copy()
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
+        used_names = set()
         for kelas, group in rekap.groupby("kode_kelas_pai", dropna=False):
             kelas_label = "Tanpa Kelas" if is_blank(kelas) else str(kelas)
             excel_buffer = BytesIO()
             with pd.ExcelWriter(excel_buffer, engine="openpyxl") as writer:
                 reorder_rekap_export(group).to_excel(writer, sheet_name=safe_sheet_name(kelas_label), index=False)
-            filename = f"Rekap_Kelas_{safe_filename_part(kelas_label)}.xlsx"
+            filename = _kelas_zip_filename(kelas_label, group, used_names)
             zip_file.writestr(filename, excel_buffer.getvalue())
     return zip_buffer.getvalue()
 
