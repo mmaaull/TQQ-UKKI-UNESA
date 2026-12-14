@@ -47,9 +47,9 @@ class ExportGroupingTest(unittest.TestCase):
         ])}
         with zipfile.ZipFile(BytesIO(export_per_kelas_zip(results))) as archive:
             self.assertEqual(archive.namelist(), [
-                "AI001 - S1 Teknik Mesin.xlsx", "AI002 - Biologi, Fisika.xlsx", "AI003 - Tanpa Prodi.xlsx",
+                "S1 Teknik Mesin - AI001.xlsx", "Biologi, Fisika - AI002.xlsx", "Tanpa Prodi - AI003.xlsx",
             ])
-            mixed = pd.read_excel(BytesIO(archive.read("AI002 - Biologi, Fisika.xlsx")))
+            mixed = pd.read_excel(BytesIO(archive.read("Biologi, Fisika - AI002.xlsx")))
             self.assertEqual(mixed["Prodi"].tolist(), ["Fisika", "Biologi", "Fisika"])
 
     def test_zip_per_kelas_handles_filename_collisions(self) -> None:
@@ -58,7 +58,7 @@ class ExportGroupingTest(unittest.TestCase):
             {"kode_kelas_pai": "A_B", "prodi": "D4 A/B"},
         ])}
         with zipfile.ZipFile(BytesIO(export_per_kelas_zip(results))) as archive:
-            self.assertEqual(archive.namelist(), ["A_B - D4 A_B.xlsx", "A_B - D4 A_B (2).xlsx"])
+            self.assertEqual(archive.namelist(), ["D4 A_B - A_B.xlsx", "D4 A_B - A_B (2).xlsx"])
 
     def test_zip_per_prodi_contains_one_sorted_excel_per_prodi(self) -> None:
         with zipfile.ZipFile(BytesIO(export_per_prodi_zip(self.results))) as archive:
@@ -72,6 +72,9 @@ class ExportGroupingTest(unittest.TestCase):
     def test_rekap_spreadsheets_exclude_status_columns(self) -> None:
         results = {"rekap": pd.DataFrame([{
             "nim": "240001", "nama": "A", "kode_kelas_pai": "1A", "prodi": "Fisika",
+            "jenis_kelamin": "P", "nama_nilai": "B", "kode_kelas_pai_nilai": "2B",
+            "prodi_nilai": "Biologi", "presensi": 100, "bacaan": 85, "hafalan": 80,
+            "evaluasi": 95, "total_nilai": 90, "abjad": "A",
             "status_nilai": "Sudah Ada Nilai", "status_validasi": "Valid",
             "catatan_validasi": "-",
         }])}
@@ -81,8 +84,13 @@ class ExportGroupingTest(unittest.TestCase):
                 with zipfile.ZipFile(BytesIO(export(results))) as archive:
                     with pd.ExcelFile(BytesIO(archive.read(archive.namelist()[0]))) as book:
                         sheet = pd.read_excel(book, dtype=str)
-                        self.assertTrue(excluded.isdisjoint(sheet.columns))
-                        self.assertEqual(sheet["NIM"].tolist(), ["240001"])
+                        self.assertEqual(sheet.columns.tolist(), [
+                            "Nama", "Jenis Kelamin", "NIM", "Prodi", "Kode Kelas PAI",
+                            "Presensi", "Bacaan", "Hafalan", "Evaluasi", "Total Nilai", "Abjad",
+                        ])
+                        self.assertEqual(sheet.iloc[0].tolist(), [
+                            "A", "P", "240001", "Fisika", "1A", "100", "85", "80", "95", "90", "A",
+                        ])
 
         source = pd.DataFrame([{
             "Nama": "A", "NIM": "240001", "Kode Kelas PAI": "1A", "Prodi": "Fisika",

@@ -14,7 +14,6 @@ from backend.app.core.config import (
     FINAL_COLUMNS,
     NILAI_REQUIRED_COLUMNS,
     PESERTA_REQUIRED_COLUMNS,
-    REKAP_EXPORT_EXCLUDED_COLUMNS,
     SCORE_RANGE_CONFIG,
 )
 from backend.app.utils.helpers import is_blank, safe_filename_part, safe_sheet_name
@@ -38,8 +37,9 @@ def reorder_and_rename(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def reorder_rekap_export(df: pd.DataFrame) -> pd.DataFrame:
-    """Kolom rekap yang disertakan dalam spreadsheet untuk diunduh."""
-    return reorder_and_rename(df).drop(columns=list(REKAP_EXPORT_EXCLUDED_COLUMNS), errors="ignore")
+    """Susun kolom identitas peserta dan nilai untuk file Excel di dalam ZIP."""
+    columns = [col for col in EXPORT_PER_KELAS_COLUMNS if col in df.columns]
+    return df[columns].rename(columns=FINAL_COLUMN_LABELS)
 
 
 def reorder_export_per_kelas(df: pd.DataFrame) -> pd.DataFrame:
@@ -172,9 +172,14 @@ def _kelas_zip_filename(kelas_label: str, group: pd.DataFrame, used_names: set[s
         key=str.casefold,
     )
     prodi_label = ", ".join(prodi_names) or "Tanpa Prodi"
-    stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", f"{kelas_label.strip()} - {prodi_label}")
-    # Sisakan ruang untuk ekstensi dan nomor urut saat nama hasil pembersihan sama.
-    stem = stem.encode("utf-8")[:240].decode("utf-8", errors="ignore").rstrip(" .")
+    invalid_chars = r'[<>:"/\\|?*\x00-\x1f]'
+    # Dari batas 240 byte, sisakan pemisah dan minimal satu karakter UTF-8 untuk prodi.
+    label_budget = 240 - len(" - ")
+    kelas_bytes = re.sub(invalid_chars, "_", kelas_label.strip()).encode("utf-8")[:label_budget - 4]
+    prodi_bytes = re.sub(invalid_chars, "_", prodi_label).encode("utf-8")[:label_budget - len(kelas_bytes)]
+    kelas_part = kelas_bytes.decode("utf-8", errors="ignore")
+    prodi_part = prodi_bytes.decode("utf-8", errors="ignore").rstrip()
+    stem = f"{prodi_part} - {kelas_part}".rstrip(" .")
     filename = f"{stem}.xlsx"
     counter = 2
     while filename.casefold() in used_names:
