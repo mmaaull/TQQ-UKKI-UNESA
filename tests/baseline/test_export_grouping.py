@@ -57,6 +57,20 @@ class ExportGroupingTest(unittest.TestCase):
                 sheet = pd.read_excel(BytesIO(archive.read(path)), keep_default_na=False)
                 self.assertEqual(sheet["Prodi"].tolist(), programs)
 
+    def test_zip_sorts_students_by_nim_in_each_file(self) -> None:
+        results = {"rekap": pd.DataFrame([
+            {"nim": "003", "nama": "Adi", "kode_kelas_pai": "1A", "prodi": "Fisika"},
+            {"nim": "004", "nama": "Budi", "kode_kelas_pai": "2B", "prodi": "Biologi"},
+            {"nim": "001", "nama": "Yuni", "kode_kelas_pai": "1A", "prodi": "Fisika"},
+            {"nim": "002", "nama": "Zaki", "kode_kelas_pai": "2B", "prodi": "Biologi"},
+        ])}
+        expected = {"Fisika": ["001", "003"], "Biologi": ["002", "004"]}
+        for export in (export_per_kelas_zip, export_per_prodi_zip):
+            with self.subTest(export=export.__name__), zipfile.ZipFile(BytesIO(export(results))) as archive:
+                for path in archive.namelist():
+                    sheet = pd.read_excel(BytesIO(archive.read(path)), dtype=str)
+                    self.assertEqual(sheet["NIM"].tolist(), expected[sheet["Prodi"].iloc[0]])
+
     def test_zip_per_kelas_handles_filename_collisions(self) -> None:
         results = {"rekap": pd.DataFrame([
             {"kode_kelas_pai": "A/B", "prodi": "D4 A/B"},

@@ -37,7 +37,9 @@ def reorder_and_rename(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def reorder_rekap_export(df: pd.DataFrame) -> pd.DataFrame:
-    """Susun kolom identitas peserta dan nilai untuk file Excel di dalam ZIP."""
+    """Urutkan peserta berdasarkan NIM dan susun kolom setiap file Excel di dalam ZIP."""
+    if "nim" in df.columns:
+        df = df.sort_values(by="nim", kind="stable")
     columns = [col for col in EXPORT_PER_KELAS_COLUMNS if col in df.columns]
     return df[columns].rename(columns=FINAL_COLUMN_LABELS)
 
@@ -230,8 +232,7 @@ def export_per_prodi_zip(results: Dict[str, pd.DataFrame]) -> bytes:
             prodi_label = "Tanpa Prodi" if is_blank(prodi) else str(prodi).strip()
             excel_buffer = BytesIO()
             with pd.ExcelWriter(excel_buffer, engine="openpyxl") as writer:
-                sorted_group = group.sort_values(by="nim", kind="stable")
-                reorder_rekap_export(sorted_group).to_excel(
+                reorder_rekap_export(group).to_excel(
                     writer, sheet_name=safe_sheet_name(prodi_label), index=False
                 )
             base_filename = f"Rekap_Prodi_{safe_filename_part(prodi_label)}"
