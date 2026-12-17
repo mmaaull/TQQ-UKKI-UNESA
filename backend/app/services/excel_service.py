@@ -166,41 +166,52 @@ def export_laporan_validasi_excel(results: Dict[str, pd.DataFrame]) -> bytes:
     return output.getvalue()
 
 
-def _kelas_zip_filename(kelas_label: str, group: pd.DataFrame, used_names: set[str]) -> str:
-    prodi_names = sorted(
-        {str(value).strip() for value in group.get("prodi", ()) if not is_blank(value)},
-        key=str.casefold,
-    )
-    prodi_label = ", ".join(prodi_names) or "Tanpa Prodi"
-    invalid_chars = r'[<>:"/\\|?*\x00-\x1f]'
+def _zip_name_part(label: str) -> str:
+    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", label)
+    return cleaned.encode("utf-8")[:240].decode("utf-8", errors="ignore").rstrip(" .") or "_"
+
+
+def _unique_zip_name(stem: str, used_names: set[str], extension: str = "") -> str:
+    if re.match(r"^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]) *(?:\.|$)", stem, re.IGNORECASE):
+        stem = "_" + stem
+    name = stem + extension
+    counter = 2
+    while name.casefold() in used_names:
+        name = f"{stem} ({counter}){extension}"
+        counter += 1
+    used_names.add(name.casefold())
+    return name
+
+
+def _kelas_zip_filename(kelas_label: str, prodi_label: str, used_names: set[str]) -> str:
     # Dari batas 240 byte, sisakan pemisah dan minimal satu karakter UTF-8 untuk prodi.
     label_budget = 240 - len(" - ")
-    kelas_bytes = re.sub(invalid_chars, "_", kelas_label.strip()).encode("utf-8")[:label_budget - 4]
-    prodi_bytes = re.sub(invalid_chars, "_", prodi_label).encode("utf-8")[:label_budget - len(kelas_bytes)]
+    kelas_bytes = _zip_name_part(kelas_label).encode("utf-8")[:label_budget - 4]
+    prodi_bytes = _zip_name_part(prodi_label).encode("utf-8")[:label_budget - len(kelas_bytes)]
     kelas_part = kelas_bytes.decode("utf-8", errors="ignore")
     prodi_part = prodi_bytes.decode("utf-8", errors="ignore").rstrip()
-    stem = f"{prodi_part} - {kelas_part}".rstrip(" .")
-    filename = f"{stem}.xlsx"
-    counter = 2
-    while filename.casefold() in used_names:
-        filename = f"{stem} ({counter}).xlsx"
-        counter += 1
-    used_names.add(filename.casefold())
-    return filename
+    stem = f"{kelas_part} - {prodi_part}".rstrip(" .")
+    return _unique_zip_name(stem, used_names, ".xlsx")
 
 
 def export_per_kelas_zip(results: Dict[str, pd.DataFrame]) -> bytes:
     zip_buffer = BytesIO()
-    rekap = results["rekap"].copy()
+    rekap = results["rekap"]
+    prodi_labels = rekap.get("prodi", pd.Series("", index=rekap.index)).map(
+        lambda value: "Tanpa Prodi" if is_blank(value) else str(value).strip()
+    )
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
-        used_names = set()
-        for kelas, group in rekap.groupby("kode_kelas_pai", dropna=False):
-            kelas_label = "Tanpa Kelas" if is_blank(kelas) else str(kelas)
-            excel_buffer = BytesIO()
-            with pd.ExcelWriter(excel_buffer, engine="openpyxl") as writer:
-                reorder_rekap_export(group).to_excel(writer, sheet_name=safe_sheet_name(kelas_label), index=False)
-            filename = _kelas_zip_filename(kelas_label, group, used_names)
-            zip_file.writestr(filename, excel_buffer.getvalue())
+        used_folders = set()
+        for prodi, peserta in rekap.groupby(prodi_labels):
+            folder = _unique_zip_name(_zip_name_part(prodi), used_folders)
+            used_names = set()
+            for kelas, group in peserta.groupby("kode_kelas_pai", dropna=False):
+                kelas_label = "Tanpa Kelas" if is_blank(kelas) else str(kelas).strip()
+                excel_buffer = BytesIO()
+                with pd.ExcelWriter(excel_buffer, engine="openpyxl") as writer:
+                    reorder_rekap_export(group).to_excel(writer, sheet_name=safe_sheet_name(kelas_label), index=False)
+                filename = _kelas_zip_filename(kelas_label, prodi, used_names)
+                zip_file.writestr(f"{folder}/{filename}", excel_buffer.getvalue())
     return zip_buffer.getvalue()
 
 

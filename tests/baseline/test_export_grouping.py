@@ -37,7 +37,7 @@ class ExportGroupingTest(unittest.TestCase):
             kelas = pd.read_excel(book, sheet_name="1A", dtype=str)
             self.assertEqual(kelas["NIM"].tolist(), ["240001", "240003"])
 
-    def test_zip_per_kelas_uses_programs_from_each_workbook(self) -> None:
+    def test_zip_per_kelas_groups_workbooks_and_students_by_prodi(self) -> None:
         results = {"rekap": pd.DataFrame([
             {"kode_kelas_pai": "AI001", "prodi": "S1 Teknik Mesin"},
             {"kode_kelas_pai": "AI002", "prodi": "Fisika"},
@@ -46,19 +46,28 @@ class ExportGroupingTest(unittest.TestCase):
             {"kode_kelas_pai": "AI003", "prodi": None},
         ])}
         with zipfile.ZipFile(BytesIO(export_per_kelas_zip(results))) as archive:
-            self.assertEqual(archive.namelist(), [
-                "S1 Teknik Mesin - AI001.xlsx", "Biologi, Fisika - AI002.xlsx", "Tanpa Prodi - AI003.xlsx",
-            ])
-            mixed = pd.read_excel(BytesIO(archive.read("Biologi, Fisika - AI002.xlsx")))
-            self.assertEqual(mixed["Prodi"].tolist(), ["Fisika", "Biologi", "Fisika"])
+            expected = {
+                "S1 Teknik Mesin/AI001 - S1 Teknik Mesin.xlsx": ["S1 Teknik Mesin"],
+                "Biologi/AI002 - Biologi.xlsx": ["Biologi"],
+                "Fisika/AI002 - Fisika.xlsx": ["Fisika", "Fisika"],
+                "Tanpa Prodi/AI003 - Tanpa Prodi.xlsx": [""],
+            }
+            self.assertCountEqual(archive.namelist(), expected)
+            for path, programs in expected.items():
+                sheet = pd.read_excel(BytesIO(archive.read(path)), keep_default_na=False)
+                self.assertEqual(sheet["Prodi"].tolist(), programs)
 
     def test_zip_per_kelas_handles_filename_collisions(self) -> None:
         results = {"rekap": pd.DataFrame([
             {"kode_kelas_pai": "A/B", "prodi": "D4 A/B"},
             {"kode_kelas_pai": "A_B", "prodi": "D4 A/B"},
+            {"kode_kelas_pai": "A_B", "prodi": "D4 A_B"},
         ])}
         with zipfile.ZipFile(BytesIO(export_per_kelas_zip(results))) as archive:
-            self.assertEqual(archive.namelist(), ["D4 A_B - A_B.xlsx", "D4 A_B - A_B (2).xlsx"])
+            self.assertCountEqual(archive.namelist(), [
+                "D4 A_B/A_B - D4 A_B.xlsx", "D4 A_B/A_B - D4 A_B (2).xlsx",
+                "D4 A_B (2)/A_B - D4 A_B.xlsx",
+            ])
 
     def test_zip_per_prodi_contains_one_sorted_excel_per_prodi(self) -> None:
         with zipfile.ZipFile(BytesIO(export_per_prodi_zip(self.results))) as archive:
